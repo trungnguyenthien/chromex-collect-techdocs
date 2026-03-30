@@ -8,8 +8,19 @@ document.addEventListener('DOMContentLoaded', function() {
     const progressDiv = document.getElementById('progress');
     const progressFill = document.querySelector('.progress-fill');
     const progressText = document.querySelector('.progress-text');
+    const previewFrame = document.getElementById('preview-frame');
+    const partsList = document.getElementById('parts-list');
+    const previewCount = document.getElementById('preview-count');
+    const sampleBtn = document.getElementById('sample-btn');
 
-    // Initialize Turndown converter for HTML to Markdown
+    // State
+    let parts = [];
+    let currentPartIndex = -1;
+
+    // Expose to window for iframe cross-frame calls
+    window.previewPart = previewPart;
+
+    // Turndown
     const turndownService = new TurndownService({
         headingStyle: 'atx',
         codeBlockStyle: 'fenced',
@@ -17,335 +28,511 @@ document.addEventListener('DOMContentLoaded', function() {
         strongDelimiter: '**'
     });
 
-    // Add custom rules for better markdown conversion
-    turndownService.addRule('removeScripts', {
+    turndownService.addRule('removeNoise', {
         filter: ['script', 'style', 'nav', 'header', 'footer'],
-        replacement: function() {
-            return '';
-        }
+        replacement: () => ''
     });
 
     turndownService.addRule('cleanLinks', {
         filter: 'a',
-        replacement: function(content, node) {
-            const href = node.getAttribute('href');
-            if (!href || href.startsWith('javascript:') || href.startsWith('#')) {
-                return content;
-            }
+        replacement: (content, node) => {
+            const href = node.getAttribute('href') || '';
+            if (href.startsWith('javascript:') || href === '#') return content;
             return `[${content}](${href})`;
         }
     });
+
+    // ── Form Submit ──────────────────────────────────────────────────
 
     form.addEventListener('submit', async function(e) {
         e.preventDefault();
 
         const documentTitle = document.getElementById('document-title').value.trim();
         const urlsText = document.getElementById('document-urls').value.trim();
-        const contentSelector = document.getElementById('content-selector').value.trim();
+        const contentSelector = document.getElementById('content-selector').value.trim() || null;
 
         if (!documentTitle || !urlsText) {
             showStatus('Please fill in all required fields.', 'error');
             return;
         }
 
-        const urls = urlsText.split('\n')
-            .map(url => url.trim())
-            .filter(url => url.length > 0);
-
-        if (urls.length === 0) {
+        const urlList = urlsText.split('\n').map(u => u.trim()).filter(u => u.length > 0);
+        if (urlList.length === 0) {
             showStatus('Please provide at least one valid URL.', 'error');
             return;
         }
 
-        await startCollection({
-            documentTitle,
-            urls,
-            contentSelector: contentSelector || null
-        });
+        await startCollection(documentTitle, urlList, contentSelector);
     });
 
-    async function startCollection(data) {
-        const { documentTitle, urls, contentSelector } = data;
+    sampleBtn.addEventListener('click', () => {
+        document.getElementById('document-title').value = 'Sample Tech Documentation';
+        document.getElementById('document-urls').value =
+            'https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API\n' +
+            'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise\n' +
+            'https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API';
+        document.getElementById('content-selector').value = '.main-page-content';
+    });
 
+    // ── Collection ──────────────────────────────────────────────────
+
+    async function startCollection(documentTitle, urlList, contentSelector) {
         try {
             setLoading(true);
             showProgress(true);
 
-            const processedResults = [];
-            const total = urls.length;
+            // Init preview
+            parts = urlList.map((url, i) => ({
+                index: i,
+                title: `Part ${i + 1}`,
+                url: url,
+                markdown: '',
+                done: false,
+                error: false
+            }));
+            currentPartIndex = -1;
+            renderPartsList();
+            showEmptyState();
 
-            for (let i = 0; i < urls.length; i++) {
-                const url = urls[i];
-                const progress = Math.round(((i + 1) / total) * 100);
-                updateProgress(progress, `Fetching [${i + 1}/${total}]: ${url}`);
+            const total = urlList.length;
+            const doneParts = [];
 
-                console.log(`[${i + 1}/${total}] Fetching: ${url}`);
+            for (let i = 0; i < urlList.length; i++) {
+                const url = urlList[i];
+                const pct = Math.round(((i + 1) / total) * 100);
+                updateProgress(pct, `[${i + 1}/${total}] ${shortenUrl(url)}`);
 
-                if (!url.trim()) {
-                    console.warn(`[${i + 1}/${total}] Skipping empty URL`);
-                    continue;
-                }
+                if (!url.trim()) continue;
 
                 try {
-                    const response = await fetch(url, {
+                    const resp = await fetch(url, {
                         method: 'GET',
                         mode: 'no-cors',
                         credentials: 'omit',
                         headers: {
-                            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                            'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
                             'Accept-Language': 'en-US,en;q=0.9'
                         }
                     });
+                    const html = await resp.text();
 
-                    const html = await response.text();
-                    console.log(`[${i + 1}/${total}] Received HTML length: ${html.length}`);
+                    const extracted = extractContent(html, contentSelector, url);
+                    let markdown = '';
 
-                    if (response.type === 'opaque' || !html || html.trim() === '') {
-                        console.warn(`[${i + 1}/${total}] Opaque or empty response for ${url}`);
-                        processedResults.push({
-                            title: `Error loading ${url}`,
-                            content: `Server returned an opaque/empty response. This may be due to anti-bot protection (Cloudflare, etc.) or CORS restrictions. Try opening the page in a normal browser tab.`,
-                            url: url,
+                    if (extracted.error) {
+                        markdown = `*${extracted.content}*`;
+                        parts[i] = {
+                            ...parts[i],
+                            title: extracted.title,
+                            markdown,
+                            done: true,
                             error: true
-                        });
-                        continue;
+                        };
+                    } else {
+                        try {
+                            markdown = turndownService.turndown(extracted.content);
+                        } catch (e) {
+                            markdown = `*Conversion error: ${e.message}*`;
+                        }
+                        parts[i] = {
+                            ...parts[i],
+                            title: extracted.title,
+                            markdown,
+                            done: true,
+                            error: false
+                        };
                     }
 
-                    const extracted = extractContentFromHtml(html, contentSelector, url);
-                    console.log(`[${i + 1}/${total}] Extracted title: "${extracted.title}", content length: ${extracted.content.length}`);
-                    processedResults.push(extracted);
-
-                } catch (fetchError) {
-                    console.error(`[${i + 1}/${total}] Fetch error for ${url}:`, fetchError);
-                    processedResults.push({
-                        title: `Error loading ${url}`,
-                        content: `Failed to fetch: ${fetchError.message}`,
-                        url: url,
+                } catch (err) {
+                    parts[i] = {
+                        ...parts[i],
+                        title: `Error: ${shortenUrl(url)}`,
+                        markdown: `*Fetch failed: ${err.message}*`,
+                        done: true,
                         error: true
-                    });
+                    };
                 }
+
+                doneParts.push(parts[i]);
+                currentPartIndex = i;
+                renderPartsList();
+                previewPart(i);
             }
-
-            updateProgress(90, 'Converting to Markdown...');
-            console.log(`Processing complete. ${processedResults.length} results collected.`);
-
-            if (processedResults.length === 0) {
-                throw new Error('No content could be collected from any of the provided URLs.');
-            }
-
-            const markdownContent = generateMarkdown(documentTitle, processedResults);
-            downloadMarkdownFile(documentTitle, markdownContent);
 
             updateProgress(100, 'Done!');
-            showStatus(`Successfully collected ${processedResults.length} pages!`, 'success');
-            console.log('Collection complete. Markdown file downloaded.');
+            showStatus(`✅ Collected ${doneParts.length} / ${total} pages`, 'success');
 
-        } catch (error) {
-            console.error('Collection error:', error);
-            showStatus(`Error: ${error.message}`, 'error');
+            // Download final file
+            const finalMd = generateMarkdown(documentTitle, doneParts);
+            downloadFile(documentTitle, finalMd);
+
+        } catch (err) {
+            showStatus(`Error: ${err.message}`, 'error');
         } finally {
             setLoading(false);
             setTimeout(() => showProgress(false), 3000);
         }
     }
 
-    function extractContentFromHtml(html, selector, url) {
-        try {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(html, 'text/html');
+    // ── Parts List ───────────────────────────────────────────────────
 
+    function renderPartsList() {
+        partsList.innerHTML = '';
+
+        const doneCount = parts.filter(p => p.done).length;
+        previewCount.textContent = doneCount > 0
+            ? `${doneCount} / ${parts.length} rendered`
+            : parts.length > 0
+                ? `${parts.length} pages`
+                : '';
+
+        parts.forEach((part, i) => {
+            const chip = document.createElement('div');
+            chip.className = 'part-chip';
+
+            if (!part.done) {
+                chip.classList.add('pending');
+                chip.innerHTML = `<span class="chip-icon">⏳</span>${escapeHtml(part.title)}`;
+            } else {
+                chip.classList.add('done');
+                if (i === currentPartIndex) chip.classList.add('active');
+                const icon = part.error ? '❌' : '✅';
+                chip.innerHTML = `<span class="chip-icon">${icon}</span>${escapeHtml(truncate(part.title, 28))}`;
+
+                chip.addEventListener('click', () => {
+                    currentPartIndex = i;
+                    renderPartsList();
+                    previewPart(i);
+                });
+            }
+
+            partsList.appendChild(chip);
+        });
+    }
+
+    // ── Preview ─────────────────────────────────────────────────────
+
+    function previewPart(index) {
+        const part = parts[index];
+        if (!part || !part.done) return;
+
+        const docTitle = document.getElementById('document-title').value.trim() || 'Preview';
+        const renderedHtml = renderMarkdown(docTitle, part.title, part.markdown);
+        previewFrame.srcdoc = renderedHtml;
+    }
+
+    function showEmptyState() {
+        previewFrame.srcdoc = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#bbb;font-size:14px;font-family:-apple-system,sans-serif;flex-direction:column;gap:12px;">
+  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+  <span>No part selected — click a part to preview</span>
+</div>`;
+    }
+
+    function renderMarkdown(docTitle, partTitle, md) {
+        const body = markdownToHtml(md);
+        const toc = parts.length > 1
+            ? `<div class="doc-toc">
+                <div class="doc-toc-title">Contents</div>
+                ${parts.map((p, i) => {
+                    const cls = i === currentPartIndex ? 'active' : p.error ? 'error' : '';
+                    return `<div class="${cls}" onclick="parent.previewPart(${i})" style="cursor:pointer;">
+                        <span class="toc-icon">${p.error ? '❌' : (p.done ? '✅' : '⏳')}</span>
+                        ${escapeHtml(p.title)}
+                    </div>`;
+                }).join('')}
+               </div>`
+            : '';
+
+        return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(docTitle)}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.7;
+    color: #222;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+  }
+  .doc-header {
+    background: linear-gradient(135deg,#667eea,#764ba2);
+    color: white;
+    padding: 18px 28px 14px;
+    flex-shrink: 0;
+  }
+  .doc-header h1 { font-size: 1.15em; font-weight: 700; margin-bottom: 2px; }
+  .doc-header .doc-url { font-size: 0.75em; opacity: 0.8; word-break: break-all; }
+  .doc-body { display: flex; flex: 1; overflow: hidden; }
+  .doc-toc {
+    width: 220px;
+    flex-shrink: 0;
+    border-right: 1px solid #eee;
+    padding: 14px 10px;
+    overflow-y: auto;
+    background: #fafafa;
+    font-size: 12px;
+  }
+  .doc-toc-title {
+    font-weight: 700;
+    font-size: 0.75em;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #999;
+    margin-bottom: 8px;
+    padding: 0 6px;
+  }
+  .doc-toc > div {
+    padding: 5px 6px;
+    border-radius: 5px;
+    cursor: default;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 2px;
+    color: #555;
+    transition: background 0.1s;
+    word-break: break-word;
+  }
+  .doc-toc > div:hover { background: #eee; }
+  .doc-toc > div.active { background: #eef0ff; color: #667eea; font-weight: 600; }
+  .doc-toc > div.error { color: #c62828; }
+  .toc-icon { flex-shrink: 0; }
+  .doc-content {
+    flex: 1;
+    padding: 24px 32px;
+    overflow-y: auto;
+    max-width: 860px;
+  }
+  h1 { font-size: 1.5em; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid #667eea; color: #1a1a1a; }
+  h2 { font-size: 1.2em; margin: 24px 0 10px; color: #333; }
+  h3 { font-size: 1em; margin: 18px 0 8px; color: #444; }
+  p { margin-bottom: 14px; }
+  code {
+    background: #f0f0f0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.875em;
+    font-family: 'Monaco', 'Menlo', monospace;
+  }
+  pre {
+    background: #f4f4f4;
+    padding: 16px;
+    border-radius: 7px;
+    overflow-x: auto;
+    border: 1px solid #e0e0e0;
+    margin-bottom: 16px;
+    font-size: 0.85em;
+    line-height: 1.5;
+  }
+  pre code { background: none; padding: 0; }
+  blockquote {
+    border-left: 4px solid #667eea;
+    margin: 14px 0;
+    padding: 8px 16px;
+    background: #f9f9ff;
+    border-radius: 0 6px 6px 0;
+    color: #555;
+  }
+  ul, ol { margin: 0 0 14px 22px; }
+  li { margin-bottom: 4px; }
+  hr { border: none; border-top: 1px solid #eee; margin: 24px 0; }
+  a { color: #667eea; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  img { max-width: 100%; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
+  th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
+  th { background: #f4f4f4; }
+  strong { font-weight: 700; }
+  em { font-style: italic; }
+</style>
+</head>
+<body>
+<div class="doc-header">
+  <h1>${escapeHtml(docTitle)}</h1>
+</div>
+<div class="doc-body">
+  ${toc}
+  <div class="doc-content">
+    ${body}
+  </div>
+</div>
+</body>
+</html>`;
+    }
+
+    function markdownToHtml(md) {
+        const esc = s => {
+            const d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        };
+
+        let h = esc(md);
+
+        // Code blocks
+        h = h.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) =>
+            `<pre><code>${esc(code.trim())}</code></pre>`);
+
+        // Inline code
+        h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+        // Headers
+        h = h.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+        h = h.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+        h = h.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+
+        // Bold / italic
+        h = h.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+        h = h.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        h = h.replace(/\*(.+?)\*/g, '<em>$1</em>');
+
+        // Links & images
+        h = h.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1">');
+        h = h.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+
+        // Blockquote
+        h = h.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+
+        // HR
+        h = h.replace(/^---$/gm, '<hr>');
+
+        // Lists
+        h = h.replace(/^- (.+)$/gm, '<li>$1</li>');
+        h = h.replace(/(<li>[\s\S]+?<\/li>(\n|$))+/g, m => '<ul>' + m + '</ul>');
+
+        // Paragraphs
+        h = h.split(/\n{2,}/).map(block => {
+            block = block.trim();
+            if (!block) return '';
+            if (/^<(h[1-6]|ul|ol|pre|blockquote|hr|img)/.test(block)) return block;
+            return '<p>' + block.replace(/\n/g, '<br>') + '</p>';
+        }).join('\n');
+
+        return h;
+    }
+
+    // ── Download ─────────────────────────────────────────────────────
+
+    function generateMarkdown(docTitle, doneParts) {
+        let md = `# ${docTitle}\n\n`;
+        md += `*Generated on ${new Date().toLocaleString()}*\n\n---\n\n`;
+
+        doneParts.forEach((part, i) => {
+            md += `# ${part.title}\n\n`;
+            md += part.markdown.trim();
+            if (i < doneParts.length - 1) md += '\n\n---\n\n';
+        });
+
+        return md;
+    }
+
+    function downloadFile(title, content) {
+        const filename = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.md`;
+        const blob = new Blob([content], { type: 'text/markdown' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────
+
+    function extractContent(html, selector, url) {
+        try {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
             const title = doc.title || 'Untitled';
-            console.log(`  [parse] Page title: "${title}"`);
 
             let content = '';
             if (selector) {
-                const element = doc.querySelector(selector);
-                if (element) {
-                    content = element.innerHTML || '';
-                    console.log(`  [parse] Found selector "${selector}", content length: ${content.length}`);
-                } else {
-                    content = tryFallbackSelectors(doc, selector);
-                }
+                const el = doc.querySelector(selector);
+                content = el ? el.innerHTML : tryFallback(doc, selector);
             } else {
-                content = tryFallbackSelectors(doc, null);
+                content = tryFallback(doc, null);
             }
 
             return {
-                title: title.trim(),
-                content: cleanHtmlContent(content.trim()),
-                url: url
+                title,
+                content: cleanHtml(content.trim()),
+                error: false
             };
-        } catch (error) {
-            console.error(`  [parse] Error: ${error.message}`);
+        } catch (e) {
             return {
-                title: 'Error',
-                content: `Failed to extract content: ${error.message}`,
-                url: url
+                title: `Error: ${shortenUrl(url)}`,
+                content: `Parse error: ${e.message}`,
+                error: true
             };
         }
     }
 
-    function tryFallbackSelectors(doc, userSelector) {
-        const fallbackSelectors = [
-            'main',
-            '[role="main"]',
-            '.main-content',
-            '.content',
-            '.post-content',
-            '.article-content',
-            'article',
-            '.entry-content',
-            '#content',
-            '.page-content'
-        ];
-
-        for (const sel of fallbackSelectors) {
-            const element = doc.querySelector(sel);
-            if (element) {
-                const content = element.innerHTML || '';
-                console.log(`  [parse] Fallback "${sel}" found, content length: ${content.length}`);
-                return content;
-            }
+    function tryFallback(doc, userSelector) {
+        const list = ['main', '[role="main"]', '.main-content', '.content',
+            '.post-content', '.article-content', 'article', '.entry-content',
+            '#content', '.page-content'];
+        for (const s of list) {
+            const el = doc.querySelector(s);
+            if (el) return el.innerHTML || '';
         }
-
-        console.warn(`  [parse] No fallback selector matched. Using body.`);
-        if (userSelector) {
-            return `Content not found for selector: ${userSelector}. Tried fallback selectors but found no suitable content.`;
-        }
+        if (userSelector) return `Selector "${userSelector}" not found. Fallbacks also failed.`;
         return doc.body ? (doc.body.innerHTML || '') : '';
     }
 
-    function cleanHtmlContent(html) {
-        const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = html;
-
-        const unwantedSelectors = [
-            'script',
-            'style',
-            'nav',
-            'header:not(.post-header):not(.article-header)',
-            'footer:not(.post-footer):not(.article-footer)',
-            '.advertisement',
-            '.ads',
-            '.social-sharing',
-            '.comments',
-            '.sidebar',
-            '.navigation',
-            '.breadcrumb'
-        ];
-
-        unwantedSelectors.forEach(sel => {
-            const elements = tempDiv.querySelectorAll(sel);
-            elements.forEach(el => el.remove());
+    function cleanHtml(html) {
+        const div = document.createElement('div');
+        div.innerHTML = html;
+        ['script', 'style', 'nav', '.sidebar', '.comments', '.ads',
+         '.breadcrumb', '.navigation', '.social-sharing'].forEach(sel => {
+            div.querySelectorAll(sel).forEach(el => el.remove());
         });
-
-        return tempDiv.innerHTML.trim();
+        return div.innerHTML.trim();
     }
 
-    function generateMarkdown(documentTitle, results) {
-        let markdown = `# ${documentTitle}\n\n`;
-        markdown += `*Generated on ${new Date().toLocaleString()}*\n\n`;
-        markdown += `---\n\n`;
+    function escapeHtml(s) {
+        const d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }
 
-        for (let i = 0; i < results.length; i++) {
-            const result = results[i];
+    function truncate(s, max) {
+        return s.length > max ? s.slice(0, max) + '…' : s;
+    }
 
-            markdown += `# ${result.title}\n\n`;
-
-            if (result.error) {
-                markdown += `*${result.content}*\n`;
-            } else {
-                try {
-                    const markdownContent = turndownService.turndown(result.content);
-                    markdown += markdownContent.trim();
-                } catch (error) {
-                    console.error(`Turndown error for "${result.title}":`, error);
-                    markdown += `*Error converting content: ${error.message}*`;
-                }
-            }
-
-            if (i < results.length - 1) {
-                markdown += `\n\n---\n\n`;
-            }
+    function shortenUrl(url) {
+        try {
+            return new URL(url).pathname.replace(/\/$/, '') || url;
+        } catch {
+            return url.length > 40 ? url.slice(0, 40) + '…' : url;
         }
-
-        return markdown;
-    }
-
-    function downloadMarkdownFile(title, content) {
-        const filename = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.md`;
-        const blob = new Blob([content], { type: 'text/markdown' });
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
     }
 
     function setLoading(loading) {
         collectBtn.disabled = loading;
-        if (loading) {
-            btnText.style.display = 'none';
-            loadingSpinner.style.display = 'block';
-        } else {
-            btnText.style.display = 'block';
-            loadingSpinner.style.display = 'none';
-        }
+        btnText.style.display = loading ? 'none' : 'inline';
+        loadingSpinner.style.display = loading ? 'inline-block' : 'none';
     }
 
-    function showStatus(message, type) {
-        statusDiv.textContent = message;
+    function showStatus(msg, type) {
+        statusDiv.textContent = msg;
         statusDiv.className = `status ${type}`;
         statusDiv.style.display = 'block';
-
         if (type === 'success') {
-            setTimeout(() => {
-                statusDiv.style.display = 'none';
-            }, 5000);
+            setTimeout(() => { statusDiv.style.display = 'none'; }, 6000);
         }
     }
 
     function showProgress(visible) {
         progressDiv.style.display = visible ? 'block' : 'none';
-        if (!visible) {
-            updateProgress(0, '');
-        }
+        if (!visible) updateProgress(0, '');
     }
 
-    function updateProgress(percent, text) {
-        progressFill.style.width = `${percent}%`;
+    function updateProgress(pct, text) {
+        progressFill.style.width = `${pct}%`;
         progressText.textContent = text;
-    }
-
-    // Add sample data button for testing
-    addSampleDataButton();
-
-    function addSampleDataButton() {
-        const sampleBtn = document.createElement('button');
-        sampleBtn.type = 'button';
-        sampleBtn.textContent = '📝 Fill Sample Data';
-        sampleBtn.style.cssText = `
-            background: #6c757d;
-            color: white;
-            border: none;
-            padding: 8px 16px;
-            border-radius: 6px;
-            font-size: 12px;
-            cursor: pointer;
-            margin-left: 16px;
-        `;
-
-        sampleBtn.addEventListener('click', function() {
-            document.getElementById('document-title').value = 'Sample Tech Documentation';
-            document.getElementById('document-urls').value = 'https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API\nhttps://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise';
-            document.getElementById('content-selector').value = '.main-page-content';
-        });
-
-        document.querySelector('.form-actions').appendChild(sampleBtn);
     }
 });

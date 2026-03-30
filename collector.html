@@ -7,65 +7,74 @@
     <link rel="stylesheet" href="collector.css">
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>📚 Tech Docs Collector</h1>
-            <p>Collect and merge content from multiple web pages into markdown format</p>
-        </header>
-
-        <main>
-            <form id="collector-form">
-                <div class="form-group">
-                    <label for="document-title">Document Title</label>
-                    <input 
-                        type="text" 
-                        id="document-title" 
-                        placeholder="Enter the title for your compiled document"
-                        required
-                    >
+    <div class="app">
+        <!-- Left Panel: Input -->
+        <div class="left-panel">
+            <div class="left-inner">
+                <div class="app-title">
+                    <h1>📚 Tech Docs Collector</h1>
+                    <p>Collect content from multiple pages into Markdown</p>
                 </div>
 
-                <div class="form-group">
-                    <label for="document-urls">Document URLs</label>
-                    <textarea 
-                        id="document-urls" 
-                        placeholder="Enter URLs (one per line)&#10;https://example.com/page1&#10;https://example.com/page2&#10;https://example.com/page3"
-                        rows="8"
-                        required
-                    ></textarea>
-                    <small>Enter each URL on a separate line</small>
-                </div>
+                <form id="collector-form">
+                    <div class="form-group">
+                        <label for="document-title">Document Title</label>
+                        <input
+                            type="text"
+                            id="document-title"
+                            placeholder="Enter document title"
+                            required
+                        >
+                    </div>
 
-                <div class="form-group">
-                    <label for="content-selector">Content Selector (CSS Selector)</label>
-                    <input 
-                        type="text" 
-                        id="content-selector" 
-                        placeholder="e.g., .main-content, #article, .post-body"
-                    >
-                    <small>CSS selector to extract specific content. Leave empty to collect entire page body.</small>
-                </div>
+                    <div class="form-group">
+                        <label for="document-urls">Document URLs</label>
+                        <textarea
+                            id="document-urls"
+                            placeholder="https://example.com/page1&#10;https://example.com/page2&#10;https://example.com/page3"
+                            rows="10"
+                            required
+                        ></textarea>
+                    </div>
 
-                <div class="form-actions">
+                    <div class="form-group">
+                        <label for="content-selector">Content Selector (optional)</label>
+                        <input
+                            type="text"
+                            id="content-selector"
+                            placeholder="e.g., .main-content, #article"
+                        >
+                    </div>
+
                     <button type="submit" id="collect-btn" class="collect-btn">
                         <span class="btn-text">🚀 Collect Content</span>
                         <div class="loading-spinner" style="display: none;"></div>
                     </button>
-                </div>
-            </form>
+                </form>
 
-            <div id="status" class="status" style="display: none;"></div>
-            <div id="progress" class="progress" style="display: none;">
-                <div class="progress-bar">
-                    <div class="progress-fill" style="width: 0%;"></div>
+                <div id="status" class="status" style="display: none;"></div>
+                <div id="progress" class="progress" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 0%;"></div>
+                    </div>
+                    <div class="progress-text">Processing...</div>
                 </div>
-                <div class="progress-text">Processing URLs...</div>
+
+                <button type="button" id="sample-btn" class="sample-btn">📝 Fill Sample</button>
             </div>
-        </main>
+        </div>
 
-        <footer>
-            <p>Chrome Extension v3 - Tech Docs Collector</p>
-        </footer>
+        <!-- Right Panel: Preview -->
+        <div class="right-panel">
+            <div class="preview-header">
+                <span class="preview-title">📋 Preview</span>
+                <span id="preview-count" class="preview-count"></span>
+            </div>
+            <div id="parts-list" class="parts-list"></div>
+            <div class="preview-content">
+                <iframe id="preview-frame" class="preview-frame" sandbox="allow-same-origin"></iframe>
+            </div>
+        </div>
     </div>
 
     <script src="turndown.min.js"></script>
