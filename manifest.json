@@ -18,7 +18,7 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["collector.html", "collector.css", "collector.js"],
+      "resources": ["collector.html", "collector.css", "collector.js", "turndown.min.js"],
       "matches": ["<all_urls>"]
     }
   ]
