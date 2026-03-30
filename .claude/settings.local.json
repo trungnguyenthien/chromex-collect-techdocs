@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -la \"/Users/trungnguyen/iCloud Drive \\(Archive\\)/Documents/DocumentsTrungNguyen/Github/chromex-collect-techdocs/\")",
+      "Bash(ls \"/Users/trungnguyen/iCloud Drive \\(Archive\\)/Documents/DocumentsTrungNguyen/Github/chromex-collect-techdocs/\")"
+    ]
+  }
+}

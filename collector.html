@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tech Docs Collector</title>
+    <link rel="stylesheet" href="collector.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📚 Tech Docs Collector</h1>
+            <p>Collect and merge content from multiple web pages into markdown format</p>
+        </header>
+
+        <main>
+            <form id="collector-form">
+                <div class="form-group">
+                    <label for="document-title">Document Title</label>
+                    <input 
+                        type="text" 
+                        id="document-title" 
+                        placeholder="Enter the title for your compiled document"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="document-urls">Document URLs</label>
+                    <textarea 
+                        id="document-urls" 
+                        placeholder="Enter URLs (one per line)&#10;https://example.com/page1&#10;https://example.com/page2&#10;https://example.com/page3"
+                        rows="8"
+                        required
+                    ></textarea>
+                    <small>Enter each URL on a separate line</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="content-selector">Content Selector (CSS Selector)</label>
+                    <input 
+                        type="text" 
+                        id="content-selector" 
+                        placeholder="e.g., .main-content, #article, .post-body"
+                    >
+                    <small>CSS selector to extract specific content. Leave empty to collect entire page body.</small>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" id="collect-btn" class="collect-btn">
+                        <span class="btn-text">🚀 Collect Content</span>
+                        <div class="loading-spinner" style="display: none;"></div>
+                    </button>
+                </div>
+            </form>
+
+            <div id="status" class="status" style="display: none;"></div>
+            <div id="progress" class="progress" style="display: none;">
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: 0%;"></div>
+                </div>
+                <div class="progress-text">Processing URLs...</div>
+            </div>
+        </main>
+
+        <footer>
+            <p>Chrome Extension v3 - Tech Docs Collector</p>
+        </footer>
+    </div>
+
+    <script src="turndown.min.js"></script>
+    <script src="collector.js"></script>
+</body>
+</html>

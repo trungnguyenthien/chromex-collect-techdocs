@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Tech Docs Collector",
+  "version": "1.0.0",
+  "description": "Collect and merge content from multiple web pages into markdown format",
+  "permissions": [
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_title": "Open Tech Docs Collector"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["collector.html", "collector.css", "collector.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
