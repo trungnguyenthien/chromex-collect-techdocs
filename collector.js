@@ -17,9 +17,6 @@ document.addEventListener('DOMContentLoaded', function() {
     let parts = [];
     let currentPartIndex = -1;
 
-    // Expose to window for iframe cross-frame calls
-    window.previewPart = previewPart;
-
     // Turndown
     const turndownService = new TurndownService({
         headingStyle: 'atx',
@@ -154,13 +151,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 doneParts.push(parts[i]);
-                currentPartIndex = i;
-                renderPartsList();
-                previewPart(i);
+                renderPartsList(); // update status only, no auto-select
             }
 
             updateProgress(100, 'Done!');
-            showStatus(`✅ Collected ${doneParts.length} / ${total} pages`, 'success');
+            showStatus(`Collected ${doneParts.length} / ${total} pages`, 'success');
 
             // Download final file
             const finalMd = generateMarkdown(documentTitle, doneParts);
@@ -187,26 +182,38 @@ document.addEventListener('DOMContentLoaded', function() {
                 : '';
 
         parts.forEach((part, i) => {
-            const chip = document.createElement('div');
-            chip.className = 'part-chip';
+            const item = document.createElement('div');
+            item.className = 'part-item';
 
             if (!part.done) {
-                chip.classList.add('pending');
-                chip.innerHTML = `<span class="chip-icon">⏳</span>${escapeHtml(part.title)}`;
+                item.classList.add('pending');
             } else {
-                chip.classList.add('done');
-                if (i === currentPartIndex) chip.classList.add('active');
-                const icon = part.error ? '❌' : '✅';
-                chip.innerHTML = `<span class="chip-icon">${icon}</span>${escapeHtml(truncate(part.title, 28))}`;
-
-                chip.addEventListener('click', () => {
+                if (i === currentPartIndex) item.classList.add('active');
+                item.style.cursor = 'pointer';
+                item.addEventListener('click', () => {
                     currentPartIndex = i;
                     renderPartsList();
                     previewPart(i);
                 });
             }
 
-            partsList.appendChild(chip);
+            const icon = document.createElement('span');
+            icon.className = 'part-icon';
+            if (!part.done) {
+                icon.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#bbb" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`;
+            } else if (part.error) {
+                icon.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e53935" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>`;
+            } else {
+                icon.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#43a047" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></svg>`;
+            }
+
+            const title = document.createElement('span');
+            title.className = 'part-title';
+            title.textContent = part.title;
+
+            item.appendChild(icon);
+            item.appendChild(title);
+            partsList.appendChild(item);
         });
     }
 
@@ -228,20 +235,10 @@ document.addEventListener('DOMContentLoaded', function() {
 </div>`;
     }
 
+    // Expose previewPart so iframe can call parent.previewPart()
+    window.previewPart = previewPart;
     function renderMarkdown(docTitle, partTitle, md) {
         const body = markdownToHtml(md);
-        const toc = parts.length > 1
-            ? `<div class="doc-toc">
-                <div class="doc-toc-title">Contents</div>
-                ${parts.map((p, i) => {
-                    const cls = i === currentPartIndex ? 'active' : p.error ? 'error' : '';
-                    return `<div class="${cls}" onclick="parent.previewPart(${i})" style="cursor:pointer;">
-                        <span class="toc-icon">${p.error ? '❌' : (p.done ? '✅' : '⏳')}</span>
-                        ${escapeHtml(p.title)}
-                    </div>`;
-                }).join('')}
-               </div>`
-            : '';
 
         return `<!DOCTYPE html>
 <html>
@@ -250,117 +247,39 @@ document.addEventListener('DOMContentLoaded', function() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(docTitle)}</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    line-height: 1.7;
-    color: #222;
-    background: #fff;
-    display: flex;
-    flex-direction: column;
-  }
-  .doc-header {
-    background: linear-gradient(135deg,#667eea,#764ba2);
-    color: white;
-    padding: 18px 28px 14px;
-    flex-shrink: 0;
-  }
-  .doc-header h1 { font-size: 1.15em; font-weight: 700; margin-bottom: 2px; }
-  .doc-header .doc-url { font-size: 0.75em; opacity: 0.8; word-break: break-all; }
-  .doc-body { display: flex; flex: 1; overflow: hidden; }
-  .doc-toc {
-    width: 220px;
-    flex-shrink: 0;
-    border-right: 1px solid #eee;
-    padding: 14px 10px;
-    overflow-y: auto;
-    background: #fafafa;
-    font-size: 12px;
-  }
-  .doc-toc-title {
-    font-weight: 700;
-    font-size: 0.75em;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: #999;
-    margin-bottom: 8px;
-    padding: 0 6px;
-  }
-  .doc-toc > div {
-    padding: 5px 6px;
-    border-radius: 5px;
-    cursor: default;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-bottom: 2px;
-    color: #555;
-    transition: background 0.1s;
-    word-break: break-word;
-  }
-  .doc-toc > div:hover { background: #eee; }
-  .doc-toc > div.active { background: #eef0ff; color: #667eea; font-weight: 600; }
-  .doc-toc > div.error { color: #c62828; }
-  .toc-icon { flex-shrink: 0; }
-  .doc-content {
-    flex: 1;
-    padding: 24px 32px;
-    overflow-y: auto;
-    max-width: 860px;
-  }
-  h1 { font-size: 1.5em; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid #667eea; color: #1a1a1a; }
-  h2 { font-size: 1.2em; margin: 24px 0 10px; color: #333; }
-  h3 { font-size: 1em; margin: 18px 0 8px; color: #444; }
-  p { margin-bottom: 14px; }
-  code {
-    background: #f0f0f0;
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 0.875em;
-    font-family: 'Monaco', 'Menlo', monospace;
-  }
-  pre {
-    background: #f4f4f4;
-    padding: 16px;
-    border-radius: 7px;
-    overflow-x: auto;
-    border: 1px solid #e0e0e0;
-    margin-bottom: 16px;
-    font-size: 0.85em;
-    line-height: 1.5;
-  }
-  pre code { background: none; padding: 0; }
-  blockquote {
-    border-left: 4px solid #667eea;
-    margin: 14px 0;
-    padding: 8px 16px;
-    background: #f9f9ff;
-    border-radius: 0 6px 6px 0;
-    color: #555;
-  }
-  ul, ol { margin: 0 0 14px 22px; }
-  li { margin-bottom: 4px; }
-  hr { border: none; border-top: 1px solid #eee; margin: 24px 0; }
-  a { color: #667eea; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  img { max-width: 100%; border-radius: 6px; }
-  table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
-  th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
-  th { background: #f4f4f4; }
-  strong { font-weight: 700; }
-  em { font-style: italic; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.7; color: #222; background: #fff; }
+.doc-header { background: linear-gradient(135deg,#667eea,#764ba2); color: white; padding: 18px 28px 14px; }
+.doc-header h1 { font-size: 1.15em; font-weight: 700; }
+.doc-content { padding: 24px 32px; max-width: 860px; margin: 0 auto; width: 100%; }
+h1 { font-size: 1.5em; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid #667eea; color: #1a1a1a; }
+h2 { font-size: 1.2em; margin: 24px 0 10px; color: #333; }
+h3 { font-size: 1em; margin: 18px 0 8px; color: #444; }
+p { margin-bottom: 14px; }
+code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 0.875em; font-family: 'Monaco','Menlo',monospace; }
+pre { background: #f4f4f4; padding: 16px; border-radius: 7px; overflow-x: auto; border: 1px solid #e0e0e0; margin-bottom: 16px; font-size: 0.85em; line-height: 1.5; }
+pre code { background: none; padding: 0; }
+blockquote { border-left: 4px solid #667eea; margin: 14px 0; padding: 8px 16px; background: #f9f9ff; border-radius: 0 6px 6px 0; color: #555; }
+ul, ol { margin: 0 0 14px 22px; }
+li { margin-bottom: 4px; }
+hr { border: none; border-top: 1px solid #eee; margin: 24px 0; }
+a { color: #667eea; text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
+th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
+th { background: #f4f4f4; }
+strong { font-weight: 700; }
+em { font-style: italic; }
 </style>
 </head>
 <body>
 <div class="doc-header">
   <h1>${escapeHtml(docTitle)}</h1>
 </div>
-<div class="doc-body">
-  ${toc}
-  <div class="doc-content">
-    ${body}
-  </div>
+<div class="doc-content">
+  ${body}
 </div>
 </body>
 </html>`;

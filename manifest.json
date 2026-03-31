@@ -3,6 +3,12 @@
   "name": "Tech Docs Collector",
   "version": "1.0.0",
   "description": "Collect and merge content from multiple web pages into markdown format",
+  "icons": {
+    "16": "crab-icon.png",
+    "32": "crab-icon.png",
+    "48": "crab-icon.png",
+    "128": "crab-icon.png"
+  },
   "permissions": [
     "activeTab"
   ],
@@ -11,14 +17,15 @@
     "https://*/*"
   ],
   "action": {
-    "default_title": "Open Tech Docs Collector"
+    "default_title": "Open Tech Docs Collector",
+    "default_icon": "crab-icon.png"
   },
   "background": {
     "service_worker": "background.js"
   },
   "web_accessible_resources": [
     {
-      "resources": ["collector.html", "collector.css", "collector.js", "turndown.min.js"],
+      "resources": ["collector.html", "collector.css", "collector.js", "turndown.min.js", "crab-icon.png"],
       "matches": ["<all_urls>"]
     }
   ]
