@@ -414,6 +414,31 @@ document.addEventListener('DOMContentLoaded', function() {
             return '<p>' + block.replace(/\n/g, '<br>') + '</p>';
         }).join('\n');
 
+        // ── Fix malformed headers via DOM ──────────────────────────────
+        // Turndown converts <h1>Title</h1> into "#\nTitle" instead of "# Title"
+        // We detect headers with empty/broken text and merge the next sibling
+        const fixDoc = document.createElement('div');
+        fixDoc.innerHTML = h;
+
+        ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].forEach(tag => {
+            fixDoc.querySelectorAll(tag).forEach(el => {
+                const text = el.textContent.trim();
+                // If header is empty or only contains "#" chars — broken by Turndown
+                if (!text || /^#+$/.test(text)) {
+                    const next = el.nextElementSibling;
+                    if (next && next.tagName !== 'H1' && next.tagName !== 'H2' &&
+                        next.tagName !== 'H3' && next.tagName !== 'H4' &&
+                        next.tagName !== 'H5' && next.tagName !== 'H6') {
+                        // Merge next sibling's text into this header
+                        el.textContent = (el.textContent + ' ' + next.textContent).trim();
+                        next.remove();
+                    }
+                }
+            });
+        });
+
+        h = fixDoc.innerHTML;
+
         return h;
     }
 
@@ -459,7 +484,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             return {
                 title,
-                content: cleanHtml(content.trim()),
+                content: stripAnchorsInHeaders(cleanHtml(content.trim())),
                 error: false
             };
         } catch (e) {
@@ -491,6 +516,31 @@ document.addEventListener('DOMContentLoaded', function() {
             div.querySelectorAll(sel).forEach(el => el.remove());
         });
         return div.innerHTML.trim();
+    }
+
+    // Strip anchors AND flatten nested elements inside h1–h6 before Turndown sees them.
+    // Turndown misbehaves on headings that contain divs/spans — so we replace each heading
+    // with a plain text version using only its textContent.
+    function stripAnchorsInHeaders(html) {
+        const div = document.createElement('div');
+        div.innerHTML = html;
+
+        ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].forEach(tag => {
+            div.querySelectorAll(tag).forEach(h => {
+                // Replace heading with a plain heading containing only the visible text
+                const text = h.textContent || '';
+                const plain = document.createElement(tag);
+                plain.textContent = text.replace(/\u200B/g, ''); // strip zero-width spaces
+                h.replaceWith(plain);
+            });
+        });
+
+        // Also strip remaining anchor tags with href="#..." (copy-link buttons)
+        div.querySelectorAll('a[href="#"], a[href^="#"]').forEach(a => {
+            a.replaceWith(document.createTextNode(a.innerText || ''));
+        });
+
+        return div.innerHTML;
     }
 
     function escapeHtml(s) {

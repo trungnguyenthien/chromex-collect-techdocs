@@ -5,7 +5,9 @@
       "Bash(ls \"/Users/trungnguyen/iCloud Drive \\(Archive\\)/Documents/DocumentsTrungNguyen/Github/chromex-collect-techdocs/\")",
       "WebFetch(domain:docs.openclaw.ai)",
       "Bash(curl -s \"https://docs.openclaw.ai/web/dashboard\")",
-      "Bash(cat \"/Users/trungnguyen/iCloud Drive \\(Archive\\)/Documents/DocumentsTrungNguyen/Github/chromex-collect-techdocs/manifest.json\")"
+      "Bash(cat \"/Users/trungnguyen/iCloud Drive \\(Archive\\)/Documents/DocumentsTrungNguyen/Github/chromex-collect-techdocs/manifest.json\")",
+      "Bash(curl -s \"https://docs.openclaw.ai/\")",
+      "Bash(python3 -c \":*)"
     ]
   }
 }
