@@ -249,29 +249,29 @@ document.addEventListener('DOMContentLoaded', function() {
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.7; color: #222; background: #fff; }
-.doc-header { background: linear-gradient(135deg,#667eea,#764ba2); color: white; padding: 18px 28px 14px; }
-.doc-header h1 { font-size: 1.15em; font-weight: 700; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.7; color: #d0d0d8; background: #0f0f14; }
+.doc-header { background: linear-gradient(135deg,#2a2a40,#1e1e2c); color: #e0e0f0; padding: 18px 28px 14px; border-bottom: 1px solid #2a2a38; }
+.doc-header h1 { font-size: 1.1em; font-weight: 700; color: #ffffff; }
 .doc-content { padding: 24px 32px; max-width: 860px; margin: 0 auto; width: 100%; }
-h1 { font-size: 1.5em; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid #667eea; color: #1a1a1a; }
-h2 { font-size: 1.2em; margin: 24px 0 10px; color: #333; }
-h3 { font-size: 1em; margin: 18px 0 8px; color: #444; }
-p { margin-bottom: 14px; }
-code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 0.875em; font-family: 'Monaco','Menlo',monospace; }
-pre { background: #f4f4f4; padding: 16px; border-radius: 7px; overflow-x: auto; border: 1px solid #e0e0e0; margin-bottom: 16px; font-size: 0.85em; line-height: 1.5; }
-pre code { background: none; padding: 0; }
-blockquote { border-left: 4px solid #667eea; margin: 14px 0; padding: 8px 16px; background: #f9f9ff; border-radius: 0 6px 6px 0; color: #555; }
+h1 { font-size: 1.4em; margin: 0 0 16px; padding-bottom: 10px; border-bottom: 2px solid #667eea; color: #e8e8f0; }
+h2 { font-size: 1.15em; margin: 24px 0 10px; color: #c8c8d8; }
+h3 { font-size: 1em; margin: 18px 0 8px; color: #b0b0c0; }
+p { margin-bottom: 14px; color: #c8c8d0; }
+code { background: #1e1e28; padding: 2px 6px; border-radius: 4px; font-size: 0.875em; font-family: 'Monaco','Menlo',monospace; color: #a0a8e0; }
+pre { background: #14141c; padding: 16px; border-radius: 7px; overflow-x: auto; border: 1px solid #2a2a38; margin-bottom: 16px; font-size: 0.85em; line-height: 1.5; }
+pre code { background: none; padding: 0; color: #c0c0d0; }
+blockquote { border-left: 4px solid #667eea; margin: 14px 0; padding: 8px 16px; background: rgba(102,126,234,0.08); border-radius: 0 6px 6px 0; color: #a0a8c0; }
 ul, ol { margin: 0 0 14px 22px; }
-li { margin-bottom: 4px; }
-hr { border: none; border-top: 1px solid #eee; margin: 24px 0; }
+li { margin-bottom: 4px; color: #c8c8d0; }
+hr { border: none; border-top: 1px solid #2a2a38; margin: 24px 0; }
 a { color: #667eea; text-decoration: none; }
 a:hover { text-decoration: underline; }
 img { max-width: 100%; border-radius: 6px; }
 table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
-th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
-th { background: #f4f4f4; }
-strong { font-weight: 700; }
-em { font-style: italic; }
+th, td { border: 1px solid #2a2a38; padding: 8px 12px; text-align: left; color: #c8c8d0; }
+th { background: #14141c; color: #d0d0e0; }
+strong { font-weight: 700; color: #e0e0e8; }
+em { font-style: italic; color: #b0b0c0; }
 </style>
 </head>
 <body>
