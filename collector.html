@@ -62,19 +62,24 @@
                     <div class="progress-text">Processing...</div>
                 </div>
 
-                <button type="button" id="sample-btn" class="sample-btn">📝 Fill Sample</button>
+                <button type="button" id="sample-btn" class="sample-btn">Fill Sample</button>
             </div>
         </div>
 
-        <!-- Right Panel: Preview -->
+        <!-- Right Panel: Parts + Preview -->
         <div class="right-panel">
+            <!-- Header spans full width -->
             <div class="preview-header">
                 <span class="preview-title">Preview</span>
                 <span id="preview-count" class="preview-count"></span>
             </div>
-            <div id="parts-list" class="parts-list"></div>
-            <div class="preview-content">
-                <iframe id="preview-frame" class="preview-frame" sandbox="allow-same-origin"></iframe>
+
+            <!-- Body: Parts Sidebar + Preview Content -->
+            <div class="preview-body">
+                <div id="parts-list" class="parts-sidebar"></div>
+                <div class="preview-content">
+                    <iframe id="preview-frame" class="preview-frame" sandbox="allow-same-origin"></iframe>
+                </div>
             </div>
         </div>
     </div>
